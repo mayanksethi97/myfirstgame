@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>EVOLVE • Skybound</title>
+    <meta name="theme-color" content="#161c33" />
+  </head>
+  <body>
+    <main id="world"></main>
+    <header>
+      <strong
+        ><svg viewBox="0 0 36 32" width="36" fill="#68ffe3">
+          <path d="M0 29 17 1l5 8L10 29zm14 0 10-17 11 17H25l-1-4-3 4z" /></svg
+        >EVOLVE</strong
+      >
+      <div id="level"></div>
+      <div class="spacer"></div>
+      <button id="audio" aria-label="Toggle sound"></button
+      ><button id="settings" aria-label="Settings and controls"></button>
+    </header>
+    <aside>
+      <button id="toggle"></button>
+      <section id="quests"></section>
+    </aside>
+    <div id="place"></div>
+    <div id="notice" role="status"></div>
+    <footer>
+      <button id="action"></button>
+      <div id="tips">
+        <kbd>W A S D</kbd> Move <kbd>Space</kbd> Jump <kbd>E</kbd> Portal
+      </div>
+    </footer>
+    <dialog>
+      <button id="close" aria-label="Close"></button>
+      <article></article>
+    </dialog>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
