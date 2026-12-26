@@ -249,6 +249,7 @@ gl_FragColor=vec4(c,1.);}`,
       -3,
       1,
     );
+  const archStart = land.children.length;
   for (let i = 0; i < 24; i++) {
     const a = (i * pi) / 12;
     shape(
@@ -275,6 +276,7 @@ gl_FragColor=vec4(c,1.);}`,
       false,
     ).rotation.z = -a;
   }
+  trees.push(...land.children.slice(archStart));
   const grove = new T.Group();
   scene.add(grove);
   for (const isTree of [true, false])
@@ -409,7 +411,7 @@ gl_FragColor=vec4(c,1.);}`,
     night = false;
   function reset(n: boolean) {
     night = n;
-    grove.visible = !n;
+    grove.visible = portal.visible = !n;
     sky.uniforms.night.value = +n;
     fog.color.set(n ? 0x59428a : 0xffc6ba);
     sun.color.set(n ? 0x525aff : 0xffdec2);
@@ -451,10 +453,19 @@ gl_FragColor=vec4(c,1.);}`,
       camera,
     );
     if (!night && ray.intersectObject(portal).length) return enter();
+    // Include the glow in the touch area, always targeting the shard centre.
+    const picked = shards.find((o) => {
+      if (!o.visible) return false;
+      const point = o.position.clone().project(camera);
+      return (
+        Math.hypot(
+          ((point.x + 1) * innerWidth) / 2 - e.clientX,
+          ((1 - point.y) * innerHeight) / 2 - e.clientY,
+        ) < 30
+      );
+    });
     target =
-      ray
-        .intersectObjects(shards.filter((o) => o.visible))[0]
-        ?.object.position.clone() ??
+      picked?.position.clone() ??
       ray.ray.intersectPlane(
         new T.Plane(new T.Vector3(0, 1, 0), 0),
         new T.Vector3(),
