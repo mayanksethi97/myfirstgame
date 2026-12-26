@@ -1,7 +1,13 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-export function world(enter: () => void, collect: () => void) {
+import { arena } from "./arena";
+export function world(
+  enter: () => void,
+  collect: () => void,
+  sound: (n: number) => void,
+  end: (win: boolean, i: number) => void,
+) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(48, 1, 0.1, 180);
   const renderer = new T.WebGLRenderer({ antialias: true });
@@ -358,17 +364,89 @@ gl_FragColor=vec4(c,1.);}`,
   const feet = [-0.14, 0.14].map((x) =>
     body(cube, "#29233f", 0.23, 0.19, 0.4, 0.24, x),
   );
-  body(stone, "#233557", 0.66, 0.43, 0.51, 0.32);
-  body(stone, "#344679", 1.28, 0.51, 0.53, 0.5);
+  const coat = body(stone, "#233557", 0.66, 0.43, 0.51, 0.32);
+  const hood = body(stone, "#344679", 1.28, 0.51, 0.53, 0.5);
   body(stone, "#151a31", 1.28, 0.45, 0.39, 0.33, 0, -0.21);
   for (const x of [-0.14, 0.14])
     body(gem, "#7fffff", 1.28, 0.04, 0.1, 0.04, x, -0.51);
-  body(stone, "#fa4c32", 0.98, 0.51, 0.17, 0.45);
+  const collar = body(stone, "#fa4c32", 0.98, 0.51, 0.17, 0.45);
   body(cube, "#8a4629", 0.68, 0.49, 0.52, 0.25, 0, 0.29);
   body(cube, "#dc9351", 0.78, 0.52, 0.19, 0.27, 0, 0.31);
   body(cube, "#ffdc78", 0.72, 0.09, 0.13, 0.04, 0, 0.46);
   const scarf = body(cube, "#ed3229", 0.81, 0.2, 0.68, 0.08, -0.44, 0.27);
   scarf.rotation.z = -0.85;
+  const hats = [new T.Group(), new T.Group(), new T.Group(), new T.Group()];
+  hero.add(...hats);
+  for (const side of [-1, 1]) {
+    shape(
+      hats[1],
+      cone,
+      "#ffbe82",
+      0.3 * side,
+      1.75,
+      0,
+      0.18,
+      0.46,
+      0.18,
+    ).rotation.z = -side * 0.26;
+    shape(
+      hats[2],
+      gem,
+      "#75ffde",
+      0.53 * side,
+      1.35,
+      0,
+      0.12,
+      0.43,
+      0.12,
+      false,
+    ).rotation.z = -side * 0.6;
+  }
+  shape(
+    hats[3],
+    new T.CylinderGeometry(0.42, 0.38, 0.2, 10),
+    "#ffad27",
+    0,
+    1.74,
+    0,
+    1,
+  );
+  for (let i = 0; i < 8; i++)
+    shape(
+      hats[3],
+      cone,
+      "#ffde63",
+      Math.cos((i * pi) / 4) * 0.34,
+      1.95,
+      Math.sin((i * pi) / 4) * 0.34,
+      0.105,
+      0.32,
+      0.105,
+    );
+  const fight = arena(hero, sound, end);
+  const studio = new T.Scene(),
+    portrait = hero.clone(),
+    lens = new T.PerspectiveCamera(42, 1, 0.1, 20);
+  studio.add(
+    portrait,
+    sun.clone(),
+    new T.HemisphereLight(0xffffff, 0xd3b6ff, 1.9),
+  );
+  studio.background = new T.Color("#262b51");
+  lens.position.set(0, 1.45, 3.6);
+  lens.lookAt(0, 1, 0);
+
+  function dress(color: string, trim: string, hat: number) {
+    hood.material.color.set(color);
+    coat.material.color.set(color).multiplyScalar(0.65);
+    scarf.material.color.set(trim);
+    collar.material.color.set(trim);
+    hats.forEach((h, i) => {
+      h.visible = i === hat;
+      portrait.children[hero.children.indexOf(h)].visible = h.visible;
+    });
+    fight.setHat(hat);
+  }
   const shadow = shape(
     scene,
     new T.CircleGeometry(0.46, 24),
@@ -433,7 +511,7 @@ gl_FragColor=vec4(c,1.);}`,
   resize();
   addEventListener("resize", resize);
   addEventListener("keydown", (e) => {
-    if (document.querySelector("dialog[open]")) return;
+    if (fight.live || document.querySelector("dialog[open]")) return;
     keys.add(e.code);
     if (e.code === "Space") {
       e.preventDefault();
@@ -445,6 +523,7 @@ gl_FragColor=vec4(c,1.);}`,
   addEventListener("blur", () => keys.clear());
   const ray = new T.Raycaster();
   renderer.domElement.onpointerdown = (e) => {
+    if (fight.live) return;
     ray.setFromCamera(
       new T.Vector2(
         (e.clientX / innerWidth) * 2 - 1,
@@ -480,6 +559,43 @@ gl_FragColor=vec4(c,1.);}`,
     const t = ms * 0.001,
       dt = Math.min(0.05, t - last);
     last = t;
+    if (fight.live) {
+      keys.clear();
+      target = null;
+      if (fight.frame(renderer, dt)) return;
+    }
+    const preview = document.querySelector<HTMLCanvasElement>(
+      "dialog[open] #preview",
+    );
+    if (preview) {
+      portrait.rotation.y = pi + Math.sin(t * 1.4) * 0.62;
+      const size = Math.min(
+        renderer.domElement.width,
+        renderer.domElement.height,
+        400,
+      );
+      renderer.setViewport(
+        0,
+        0,
+        size / renderer.getPixelRatio(),
+        size / renderer.getPixelRatio(),
+      );
+      renderer.render(studio, lens);
+      preview
+        .getContext("2d")!
+        .drawImage(
+          renderer.domElement,
+          0,
+          renderer.domElement.height - size,
+          size,
+          size,
+          0,
+          0,
+          300,
+          300,
+        );
+      renderer.setViewport(0, 0, innerWidth, innerHeight);
+    }
     portal.material.uniforms.t.value = t;
     motes.forEach((o, i) => {
       o.position.y = (o.position.y + dt * 0.21) % 7;
@@ -556,5 +672,5 @@ gl_FragColor=vec4(c,1.);}`,
     }
     renderer.render(scene, camera);
   });
-  return reset;
+  return { reset, dress, fight };
 }

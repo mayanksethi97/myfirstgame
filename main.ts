@@ -20,8 +20,13 @@ import {
   X,
   ListChecks,
   Diamond,
+  Shirt,
+  Swords,
 } from "lucide";
 import { world } from "./world";
+import { foes } from "./arena";
+import { recordDay, current, dayNumber } from "./progress";
+const day = () => dayNumber(new Date());
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
 const icon = (i: typeof X, size = 19) =>
   createElement(i, { width: size, height: size }).outerHTML;
@@ -34,6 +39,12 @@ const state = {
   end: 0,
   muted: false,
   won: false,
+  lastDay: -1,
+  streak: 0,
+  best: 0,
+  cleared: [] as number[],
+  victories: [] as number[],
+  outfit: [0, 0, 0],
 };
 let saving = true;
 try {
@@ -48,6 +59,10 @@ function save() {
     saving = false;
     toast("Storage unavailable • session only");
   }
+}
+if (state.done.length && state.lastDay === -1) {
+  recordDay(state, dayNumber(new Date(state.day)));
+  save();
 }
 let open = innerWidth > 700 && innerHeight > 550,
   night = false,
@@ -109,6 +124,11 @@ function remaining() {
     : "Claim reward";
 }
 function draw() {
+  $("#streak").innerHTML = icon(Flame) + current(state, day()) + " day streak";
+  $("#style").innerHTML = icon(Shirt) + "Outfit";
+  $("#battle").innerHTML = icon(Swords) + "Battle";
+  $("nav").hidden = night;
+
   $("#level").innerHTML =
     "LVL " +
     (1 + Math.floor(state.xp / 100)) +
@@ -228,6 +248,7 @@ function quest(i: number) {
     if (!i && state.end > Date.now()) return;
     if (state.done.includes(i)) return;
     if (!i) state.end = 0;
+    recordDay(state, day());
     state.done.push(i);
     state.xp += q.xp;
     save();
@@ -239,13 +260,13 @@ function quest(i: number) {
         q.xp +
         " XP" +
         (state.done.length === 1
-          ? " • Portal unlocked!"
+          ? " • Portal open • " + state.streak + " day streak!"
           : " • Mission complete"),
     );
   };
 }
 function enter() {
-  if (dialog.open) return;
+  if (dialog.open || fight.live) return;
   if (!state.done.length) {
     open = true;
     draw();
@@ -267,34 +288,41 @@ function enter() {
         : "Collect 7 sun shards for 50 XP",
     );
 }
-const reset = world(enter, () => {
-  count++;
-  sound(400 + count * 75);
-  if (count === 7) {
-    const bonus = state.won ? 0 : 50;
-    state.won = true;
-    state.xp += bonus;
-    save();
-    modal(
-      "<h2>Moonfall restored</h2><p>All seven shards recovered. " +
-        (bonus
-          ? "You earned 50 XP!"
-          : "Come back tomorrow for another reward.") +
-        '</p><button class="primary">Return home</button>',
-    );
-    $(".primary").onclick = () => {
-      dialog.close();
-      enter();
-    };
-  }
-  draw();
-});
+const { reset, dress, fight } = world(
+  enter,
+  () => {
+    count++;
+    sound(400 + count * 75);
+    if (count === 7) {
+      const bonus = state.won ? 0 : 50;
+      state.won = true;
+      state.xp += bonus;
+      save();
+      modal(
+        "<h2>Moonfall restored</h2><p>All seven shards recovered. " +
+          (bonus
+            ? "You earned 50 XP!"
+            : "Come back tomorrow for another reward.") +
+          '</p><button class="primary">Return home</button>',
+      );
+      $(".primary").onclick = () => {
+        dialog.close();
+        enter();
+      };
+    }
+    draw();
+  },
+  sound,
+  result,
+);
 $("#action").onclick = enter;
 function tick() {
   if (state.day !== today()) {
     state.day = today();
     state.done = [];
     state.won = false;
+    state.cleared = [];
+    state.end = 0;
     night = false;
     reset(false);
     dialog.close();
@@ -307,6 +335,184 @@ function tick() {
     if (active === 0 && dialog.open && document.querySelector(".primary"))
       $(".primary").textContent = remaining();
   }
+}
+const palettes = [
+  ["#344679", "#0ab99b", "#9d5be7", "#e15168", "#ffa62d", "#e7f5ff"],
+  ["#ed3229", "#49ffd4", "#ffd451", "#ff87da", "#8658ff", "#f6ffff"],
+];
+const hats = ["None", "Fox", "Wings", "Crown"];
+function equip([a, b, c]: number[]) {
+  dress(palettes[0][a], palettes[1][b], c);
+}
+equip(state.outfit);
+$("#style").onclick = () => {
+  const draft = [...state.outfit];
+  modal(
+    '<h2>Outfit</h2><canvas width="300" height="300" id="preview"></canvas><div id="choices"></div><button class="primary">Save outfit</button>',
+  );
+  function refresh() {
+    equip(draft);
+    $("#choices").innerHTML =
+      ["Hood", "Scarf", "Headwear"]
+        .map(
+          (name, k) =>
+            name +
+            '<div class="options">' +
+            (palettes[k] || hats)
+              .map((v, i) => {
+                const locked =
+                  k === 2 && i > 0 && !state.victories.includes(i - 1);
+                const attr =
+                  k < 2
+                    ? 'class="swatch" style="background:' +
+                      v +
+                      '" aria-label="' +
+                      name +
+                      " " +
+                      [
+                        "Original",
+                        "Mint",
+                        k ? "Gold" : "Violet",
+                        k ? "Pink" : "Rose",
+                        k ? "Violet" : "Gold",
+                        "White",
+                      ][i] +
+                      '"'
+                    : "";
+                return (
+                  "<button " +
+                  attr +
+                  ' data-k="' +
+                  k +
+                  '" data-i="' +
+                  i +
+                  '" aria-pressed="' +
+                  (draft[k] === i) +
+                  '" ' +
+                  (locked ? "disabled" : "") +
+                  ">" +
+                  (k < 2 ? "" : (locked ? icon(LockKeyhole, 12) : "") + v) +
+                  "</button>"
+                );
+              })
+              .join("") +
+            "</div>",
+        )
+        .join("") + "<sub>Beat arena monsters to earn headwear.</sub>";
+    document.querySelectorAll<HTMLButtonElement>("#choices button").forEach(
+      (b) =>
+        (b.onclick = () => {
+          draft[Number(b.dataset.k)] = Number(b.dataset.i);
+          sound();
+          refresh();
+        }),
+    );
+  }
+  refresh();
+  $(".primary").onclick = () => {
+    state.outfit = draft;
+    save();
+    dialog.close();
+    toast("Outfit saved");
+  };
+  dialog.addEventListener("close", () => equip(state.outfit), { once: true });
+};
+$("#streak").onclick = () => {
+  const n = current(state, day()),
+    done = state.lastDay === day();
+  const start = n ? n - ((n - 1) % 7) : 1;
+  modal(
+    "<h2>" +
+      n +
+      " day streak</h2><em>Personal best · " +
+      state.best +
+      " days</em><p>" +
+      (done
+        ? "Today counts! Come back tomorrow to keep going."
+        : "Finish any daily mission today to " +
+          (n ? "continue" : "start") +
+          " your streak.") +
+      '</p><div class="days">' +
+      Array.from(
+        { length: 7 },
+        (_, i) =>
+          '<b class="' +
+          (i + start <= n ? "lit" : "") +
+          '">' +
+          (i + start) +
+          "</b>",
+      ).join("") +
+      "</div><p>One day per local calendar date. Missing a full day starts a new streak. You keep your XP and outfits.</p>",
+  );
+};
+function choose() {
+  modal(
+    "<h2>Shadow arena</h2><em>" +
+      (3 + state.done.length) +
+      " hearts · +1 per daily mission</em><p>Use ← / → to move. Tap the center button or press Space to dodge or strike. Dodge just before impact for double damage.</p>" +
+      foes
+        .map(
+          (f, i) =>
+            '<button class="option"><span>' +
+            f.name +
+            "<sub>" +
+            ["Easy", "Medium", "Hard"][i] +
+            " · " +
+            hats[i + 1] +
+            "</sub></span><em>" +
+            (state.cleared.includes(i)
+              ? "Practice"
+              : "+" + (i + 1) * 20 + " XP") +
+            "</em></button>",
+        )
+        .join(""),
+  );
+  document.querySelectorAll<HTMLElement>(".option").forEach(
+    (el, i) =>
+      (el.onclick = () => {
+        dialog.close();
+        sound(210);
+        fight.start(i, state.done.length);
+      }),
+  );
+}
+$("#battle").onclick = choose;
+function result(win: boolean, i: number) {
+  const reward = win && !state.cleared.includes(i) ? (i + 1) * 20 : 0;
+  const unlock = win && !state.victories.includes(i);
+  if (unlock) state.victories.push(i);
+  if (reward) {
+    state.cleared.push(i);
+    state.xp += reward;
+    save();
+  }
+  sound(win ? 870 : 120);
+  draw();
+  modal(
+    "<h2>" +
+      (win ? "Victory!" : "Regroup") +
+      "</h2><p>" +
+      (win
+        ? foes[i].name +
+          " defeated. " +
+          (reward ? "+" + reward + " XP" : "Daily reward already collected.") +
+          (unlock ? " " + hats[i + 1] + " unlocked!" : "")
+        : "No progress lost. Dodge first, then strike. Finish daily missions for extra hearts.") +
+      '</p><button class="primary">' +
+      (unlock ? "Try on " + hats[i + 1] : win ? "Choose opponent" : "Retry") +
+      '</button><button id="again">Arena menu</button>',
+  );
+  $(".primary").onclick = () => {
+    if (unlock) {
+      $("#style").click();
+      $('[data-k="2"][data-i="' + (i + 1) + '"]').click();
+    } else if (win) choose();
+    else {
+      dialog.close();
+      fight.start(i, state.done.length);
+    }
+  };
+  $("#again").onclick = choose;
 }
 tick();
 draw();

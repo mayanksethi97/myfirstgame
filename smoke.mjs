@@ -19,6 +19,7 @@ try {
   await page.fill("textarea", "I tried a new game");
   await page.click(".primary");
   await page.reload();
+  await page.getByText("1 day streak").waitFor();
   await page.getByText("Enter Moonfall").click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: "/tmp/night.jpg" });

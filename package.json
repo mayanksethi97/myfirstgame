@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node smoke.mjs"
+    "test": "node --test streak.test.mjs && node smoke.mjs && node phase.mjs"
   },
   "repository": {
     "type": "git",
